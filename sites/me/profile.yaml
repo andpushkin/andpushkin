@@ -14,7 +14,7 @@ about: |
   terminal emulators, embedded firmware, diagram editors and home-server setups.
 
 links:
-  github: https://github.com/andrewpushkin
+  github: https://github.com/andpushkin
   linkedin: ""   # e.g. https://www.linkedin.com/in/your-handle
   email: ""
 
@@ -38,7 +38,7 @@ linkedin:
   #    year: 2024
 
 github:
-  user: andrewpushkin
+  user: andpushkin
   include_forks: false
   exclude: []        # repository names to hide
   max_repos: 12
