@@ -1,5 +1,9 @@
 {
-	# Certificates are issued automatically by Let's Encrypt.
+	# TLS certificates come from Let's Encrypt via the DNS-01 challenge: Caddy
+	# creates the _acme-challenge TXT record through the Cloudflare API.
+	# Caddy renews them automatically (about 30 days before expiry) and keeps them
+	# in the caddy_data volume. Token: CLOUDFLARE_API_TOKEN, needs Zone:DNS:Edit.
+	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 }
 
 andpushkin.com {
@@ -7,11 +11,22 @@ andpushkin.com {
 	reverse_proxy home:80
 }
 
-www.andpushkin.com {
-	redir https://andpushkin.com{uri} permanent
-}
-
-me.andpushkin.com {
+# One wildcard certificate covers every subdomain, current and future.
+*.andpushkin.com {
 	encode zstd gzip
-	reverse_proxy me:80
+
+	@www host www.andpushkin.com
+	handle @www {
+		redir https://andpushkin.com{uri} permanent
+	}
+
+	@me host me.andpushkin.com
+	handle @me {
+		reverse_proxy me:80
+	}
+
+	# Unknown subdomain: send to the list of sites.
+	handle {
+		redir https://andpushkin.com
+	}
 }

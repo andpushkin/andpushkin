@@ -1,10 +1,14 @@
 name: andpushkin
 
 services:
-  # Reverse proxy + automatic HTTPS (Let's Encrypt) for every site.
+  # Reverse proxy + automatic HTTPS for every site. Certificates: Let's Encrypt
+  # via Cloudflare DNS challenge, renewed automatically by Caddy.
   caddy:
-    image: caddy:2-alpine
+    build: ./caddy
     restart: unless-stopped
+    environment:
+      # from .env next to this file (written by the deploy workflow)
+      CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN in .env}
     ports:
       - "80:80"
       - "443:443"

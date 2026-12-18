@@ -19,10 +19,12 @@ jobs:
       - uses: actions/checkout@v4
 
       - name: Validate compose file
-        run: docker compose config --quiet
+        run: CLOUDFLARE_API_TOKEN=dummy docker compose config --quiet
 
-      - name: Validate Caddyfile
-        run: docker run --rm -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+      - name: Build Caddy and validate Caddyfile
+        run: |
+          docker build -t caddy-cf caddy
+          docker run --rm -e CLOUDFLARE_API_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy-cf caddy validate --config /etc/caddy/Caddyfile
 
       - name: Render me site
         env:
@@ -49,11 +51,23 @@ jobs:
           echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
       - name: Upload files
-        run: rsync -az --delete --exclude .git --exclude 'sites/me/dist' ./ "$USER@$HOST:andpushkin/"
+        run: rsync -az --delete --exclude .git --exclude .env --exclude 'sites/me/dist' ./ "$USER@$HOST:andpushkin/"
+
+      - name: Write secrets to server .env
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: |
+          printf 'CLOUDFLARE_API_TOKEN=%s\n' "$CLOUDFLARE_API_TOKEN" \
+            | ssh "$USER@$HOST" "sh -c 'umask 077 && cat > andpushkin/.env'"
 
       - name: Build and restart containers
         run: |
           ssh "$USER@$HOST" "sh -c 'cd andpushkin && CACHE_BUST=${{ github.run_id }} docker compose up -d --build --remove-orphans && docker image prune -f'"
+
+      - name: Certificate status
+        run: |
+          sleep 60   # first issuance waits for DNS propagation
+          ssh "$USER@$HOST" 'sh -s' < scripts/cert-status.sh
 
       - name: Smoke test
         run: |

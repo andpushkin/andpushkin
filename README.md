@@ -7,9 +7,25 @@ Docker-based websites on `andpushkin.com`, deployed by GitHub Actions.
 | https://andpushkin.com | `sites/home` | List of my websites (static, nginx) |
 | https://me.andpushkin.com | `sites/me` | Profile page built from GitHub API data + LinkedIn data in `profile.yaml` |
 
-Caddy (`caddy/Caddyfile`) sits in front of every site and gets HTTPS certificates
-from Let's Encrypt automatically. DNS: `*.andpushkin.com` and `andpushkin.com` are A
-records to the server.
+Caddy (`caddy/Caddyfile`) sits in front of every site. DNS (Cloudflare, not proxied):
+`*.andpushkin.com` and `andpushkin.com` are A records to the server.
+
+## SSL certificates
+
+- Let's Encrypt certificates for `andpushkin.com` and `*.andpushkin.com` (wildcard),
+  obtained with the ACME DNS-01 challenge through the Cloudflare API.
+- `caddy/Dockerfile` builds Caddy with the `caddy-dns/cloudflare` module;
+  `caddy/Caddyfile` sets `acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}`.
+- **Renewal is automatic**: Caddy checks certificates continuously and renews them
+  about 30 days before they expire, with no cron job. Certificates live in the
+  `caddy_data` Docker volume, so they survive restarts and redeploys.
+- The token (Cloudflare API token with *Zone → DNS → Edit* on `andpushkin.com`) is the
+  `CLOUDFLARE_API_TOKEN` repository secret. The deploy workflow writes it to
+  `~/andpushkin/.env` (mode 600) on the server; it is never committed.
+- Check certificates: `ssh ubuntu@andpushkin.com 'sh -s' < scripts/cert-status.sh`
+  (also runs after every deploy). Caddy logs: `docker logs andpushkin-caddy-1`.
+- New token: update the secret (`gh secret set CLOUDFLARE_API_TOKEN`) and rerun the
+  Deploy workflow.
 
 ## Deploy
 
@@ -28,6 +44,7 @@ Repository secrets used by the workflow:
 | `SSH_USER` | `ubuntu` |
 | `SSH_PRIVATE_KEY` | private key of a deploy-only key (its public key is in the server's `~/.ssh/authorized_keys`, comment `github-actions-deploy@andpushkin`) |
 | `SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 andpushkin.com` output |
+| `CLOUDFLARE_API_TOKEN` | Cloudflare API token for the DNS challenge (see above) |
 
 To run a deploy by hand: Actions → Deploy → Run workflow.
 
@@ -38,14 +55,16 @@ ssh ubuntu@andpushkin.com 'sh -s' < scripts/server-setup.sh
 ```
 
 Installs the Docker Compose plugin and rsync, and opens ports 80/443 in the host
-firewall. On Oracle Cloud, also add ingress rules for TCP 80 and TCP 443 (and UDP 443
+firewall. Certificates do not need port 80 (DNS challenge), but visitors need 443:
+on Oracle Cloud, also add ingress rules for TCP 80 and TCP 443 (and UDP 443
 for HTTP/3) from `0.0.0.0/0` to the instance's VCN security list.
 
 ## Editing
 
 - **Add a site**: create `sites/<name>/` with a `Dockerfile` that serves on port 80,
-  add a service to `docker-compose.yml`, a block to `caddy/Caddyfile`, and an `<li>`
-  to `sites/home/public/index.html`.
+  add a service to `docker-compose.yml`, a `@name host ...` + `handle` pair inside the
+  `*.andpushkin.com` block of `caddy/Caddyfile` (the wildcard certificate already
+  covers it), and an `<li>` to `sites/home/public/index.html`.
 - **Update LinkedIn info**: edit `sites/me/profile.yaml`. LinkedIn has no public API,
   so experience, education and skills live in that file.
 - **Preview `me` locally**:
