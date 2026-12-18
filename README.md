@@ -7,8 +7,11 @@ Docker-based websites on `andpushkin.com`, deployed by GitHub Actions.
 | https://andpushkin.com | `sites/home` | List of my websites (static, nginx) |
 | https://me.andpushkin.com | `sites/me` | Profile page built from GitHub API data + LinkedIn data in `profile.yaml` |
 
-Caddy (`caddy/Caddyfile`) sits in front of every site. DNS (Cloudflare, not proxied):
-`*.andpushkin.com` and `andpushkin.com` are A records to the server.
+Caddy (`caddy/Caddyfile`) sits in front of every site. DNS is on Cloudflare:
+`andpushkin.com` and `*.andpushkin.com` are **proxied** A records to the server
+(Cloudflare SSL mode must be *Full (strict)*: Caddy redirects HTTP to HTTPS, so
+*Flexible* would loop). `ssh.andpushkin.com` is **DNS only** and is the name to use
+for SSH, since the proxy only carries HTTP(S).
 
 ## SSL certificates
 
@@ -22,7 +25,7 @@ Caddy (`caddy/Caddyfile`) sits in front of every site. DNS (Cloudflare, not prox
 - The token (Cloudflare API token with *Zone → DNS → Edit* on `andpushkin.com`) is the
   `CLOUDFLARE_API_TOKEN` repository secret. The deploy workflow writes it to
   `~/andpushkin/.env` (mode 600) on the server; it is never committed.
-- Check certificates: `ssh ubuntu@andpushkin.com 'sh -s' < scripts/cert-status.sh`
+- Check certificates: `ssh ubuntu@ssh.andpushkin.com 'sh -s' < scripts/cert-status.sh`
   (also runs after every deploy). Caddy logs: `docker logs andpushkin-caddy-1`.
 - New token: update the secret (`gh secret set CLOUDFLARE_API_TOKEN`) and rerun the
   Deploy workflow.
@@ -42,10 +45,10 @@ Repository secrets used by the workflow:
 
 | Secret | Value |
 |---|---|
-| `SSH_HOST` | `andpushkin.com` |
+| `SSH_HOST` | `ssh.andpushkin.com` (DNS only: Cloudflare proxy does not pass SSH) |
 | `SSH_USER` | `ubuntu` |
 | `SSH_PRIVATE_KEY` | private key of a deploy-only key (its public key is in the server's `~/.ssh/authorized_keys`, comment `github-actions-deploy@andpushkin`) |
-| `SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 andpushkin.com` output |
+| `SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 ssh.andpushkin.com` output |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API token for the DNS challenge (see above) |
 
 To run a deploy by hand: Actions → Deploy → Run workflow.
@@ -53,7 +56,7 @@ To run a deploy by hand: Actions → Deploy → Run workflow.
 ## Server (one time)
 
 ```sh
-ssh ubuntu@andpushkin.com 'sh -s' < scripts/server-setup.sh
+ssh ubuntu@ssh.andpushkin.com 'sh -s' < scripts/server-setup.sh
 ```
 
 Installs the Docker Compose plugin and rsync, and opens ports 80/443 in the host
