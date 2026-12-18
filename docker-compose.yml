@@ -3,7 +3,10 @@ name: andpushkin
 services:
   # Reverse proxy + automatic HTTPS for every site. Certificates: Let's Encrypt
   # via Cloudflare DNS challenge, renewed automatically by Caddy.
+  # The image is built by CI (too slow to compile on the server) and loaded
+  # there with `docker load`; `build` is for local use.
   caddy:
+    image: andpushkin-caddy:latest
     build: ./caddy
     restart: unless-stopped
     environment:
@@ -14,7 +17,7 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./caddy:/etc/caddy:ro   # directory mount, so a replaced Caddyfile is seen
       - caddy_data:/data
       - caddy_config:/config
     depends_on:

@@ -33,8 +33,10 @@ Every push to `main` (and once a day at 04:00 UTC, to refresh the GitHub data) r
 `.github/workflows/deploy.yml`:
 
 1. **check**: validates the compose file and the Caddyfile, and renders the `me` site.
-2. **deploy**: rsyncs the repo to `~/andpushkin` on the server and runs
-   `docker compose up -d --build`, then curls both sites.
+2. **deploy**: rsyncs the repo to `~/andpushkin` on the server, writes `.env`, ships
+   the Caddy image (compiled on the runner, since the 1 GB server is too slow for it;
+   only when `caddy/Dockerfile` changes), builds the site images on the server, runs
+   `docker compose up -d`, reloads Caddy, prints certificate status, and curls both sites.
 
 Repository secrets used by the workflow:
 

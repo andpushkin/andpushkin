@@ -60,9 +60,22 @@ jobs:
           printf 'CLOUDFLARE_API_TOKEN=%s\n' "$CLOUDFLARE_API_TOKEN" \
             | ssh "$USER@$HOST" "sh -c 'umask 077 && cat > andpushkin/.env'"
 
+      # Caddy with the Cloudflare module is compiled here, not on the small server.
+      # Tagged by the hash of caddy/Dockerfile, so it is only rebuilt when that changes.
+      - name: Ship Caddy image
+        run: |
+          TAG=$(sha256sum caddy/Dockerfile | cut -c1-12)
+          if ssh "$USER@$HOST" "docker image inspect andpushkin-caddy:$TAG" >/dev/null 2>&1; then
+            echo "andpushkin-caddy:$TAG already on server"
+          else
+            docker build -t "andpushkin-caddy:$TAG" caddy
+            docker save "andpushkin-caddy:$TAG" | gzip | ssh "$USER@$HOST" "sh -c 'gunzip | docker load'"
+          fi
+          ssh "$USER@$HOST" "docker tag andpushkin-caddy:$TAG andpushkin-caddy:latest"
+
       - name: Build and restart containers
         run: |
-          ssh "$USER@$HOST" "sh -c 'cd andpushkin && CACHE_BUST=${{ github.run_id }} docker compose up -d --build --remove-orphans && docker image prune -f'"
+          ssh "$USER@$HOST" "sh -c 'cd andpushkin && CACHE_BUST=${{ github.run_id }} docker compose build home me && docker compose up -d --no-build --remove-orphans && sleep 3 && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile && docker image prune -f'"
 
       - name: Certificate status
         run: |
