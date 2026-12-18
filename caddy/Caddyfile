@@ -6,13 +6,24 @@
 	acme_dns cloudflare {env.CLOUDFLARE_API_TOKEN}
 }
 
+# Look up the DNS zone through Cloudflare's resolver: the server's default
+# resolver drops the SOA authority record for _acme-challenge names, which makes
+# the challenge target zone "com." instead of "andpushkin.com.".
+(dns_challenge) {
+	tls {
+		resolvers 1.1.1.1 1.0.0.1
+	}
+}
+
 andpushkin.com {
+	import dns_challenge
 	encode zstd gzip
 	reverse_proxy home:80
 }
 
 # One wildcard certificate covers every subdomain, current and future.
 *.andpushkin.com {
+	import dns_challenge
 	encode zstd gzip
 
 	@www host www.andpushkin.com
