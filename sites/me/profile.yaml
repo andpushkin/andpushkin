@@ -1,0 +1,44 @@
+# Data for me.andpushkin.com.
+#
+# GitHub data (avatar, repositories, languages, stars) is fetched
+# automatically at build time. LinkedIn does not offer a public API, so the
+# LinkedIn part of the page is the "linkedin" section below: copy it from your
+# public profile (or from LinkedIn > Settings > Data privacy > Get a copy of
+# your data). Empty sections are hidden on the page.
+
+name: Andrei Pushkin
+headline: Software engineer
+location: ""
+about: |
+  Systems and tooling engineer. I build things in Rust, C/C++ and Go:
+  terminal emulators, embedded firmware, diagram editors and home-server setups.
+
+links:
+  github: https://github.com/andrewpushkin
+  linkedin: ""   # e.g. https://www.linkedin.com/in/your-handle
+  email: ""
+
+linkedin:
+  experience: []
+  #  - title: Senior Software Engineer
+  #    company: Example Corp
+  #    period: 2021 — present
+  #    location: Remote
+  #    description: What you did there.
+  education: []
+  #  - school: Example University
+  #    degree: B.Sc. Computer Science
+  #    period: 2005 — 2009
+  skills: []
+  #  - Rust
+  #  - Linux
+  certifications: []
+  #  - name: Certification name
+  #    issuer: Issuer
+  #    year: 2024
+
+github:
+  user: andrewpushkin
+  include_forks: false
+  exclude: []        # repository names to hide
+  max_repos: 12

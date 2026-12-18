@@ -1,0 +1,62 @@
+name: Deploy
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  schedule:
+    - cron: "0 4 * * *"   # daily: refresh GitHub data on me.andpushkin.com
+  workflow_dispatch:
+
+concurrency:
+  group: deploy-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Validate compose file
+        run: docker compose config --quiet
+
+      - name: Validate Caddyfile
+        run: docker run --rm -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy:2-alpine caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Render me site
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          pip install --quiet jinja2 pyyaml
+          python sites/me/build.py /tmp/me-dist
+
+  deploy:
+    needs: check
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    env:
+      HOST: ${{ secrets.SSH_HOST }}
+      USER: ${{ secrets.SSH_USER }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure SSH
+        run: |
+          install -m 700 -d ~/.ssh
+          echo "${{ secrets.SSH_PRIVATE_KEY }}" > ~/.ssh/id_ed25519
+          chmod 600 ~/.ssh/id_ed25519
+          echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
+
+      - name: Upload files
+        run: rsync -az --delete --exclude .git --exclude 'sites/me/dist' ./ "$USER@$HOST:andpushkin/"
+
+      - name: Build and restart containers
+        run: |
+          ssh "$USER@$HOST" "sh -c 'cd andpushkin && CACHE_BUST=${{ github.run_id }} docker compose up -d --build --remove-orphans && docker image prune -f'"
+
+      - name: Smoke test
+        run: |
+          sleep 5
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://andpushkin.com
+          curl -fsS --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://me.andpushkin.com

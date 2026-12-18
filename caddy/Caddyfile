@@ -1,0 +1,17 @@
+{
+	# Certificates are issued automatically by Let's Encrypt.
+}
+
+andpushkin.com {
+	encode zstd gzip
+	reverse_proxy home:80
+}
+
+www.andpushkin.com {
+	redir https://andpushkin.com{uri} permanent
+}
+
+me.andpushkin.com {
+	encode zstd gzip
+	reverse_proxy me:80
+}

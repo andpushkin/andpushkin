@@ -1,0 +1,35 @@
+name: andpushkin
+
+services:
+  # Reverse proxy + automatic HTTPS (Let's Encrypt) for every site.
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+    depends_on:
+      - home
+      - me
+
+  # andpushkin.com — list of my websites
+  home:
+    build: ./sites/home
+    restart: unless-stopped
+
+  # me.andpushkin.com — profile built from GitHub + LinkedIn data
+  me:
+    build:
+      context: ./sites/me
+      args:
+        CACHE_BUST: ${CACHE_BUST:-0}   # set per deploy so GitHub data is re-fetched
+    restart: unless-stopped
+
+volumes:
+  caddy_data:
+  caddy_config:

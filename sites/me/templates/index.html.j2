@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ p.name }}</title>
+  <meta name="description" content="{{ p.headline }}">
+  <meta property="og:title" content="{{ p.name }}">
+  <meta property="og:description" content="{{ p.headline }}">
+  <meta property="og:image" content="{{ gh.profile.avatar_url }}">
+  <link rel="icon" href="{{ gh.profile.avatar_url }}">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+<main>
+
+  <header class="hero">
+    <img class="avatar" src="{{ gh.profile.avatar_url }}" alt="" width="112" height="112">
+    <div>
+      <h1>{{ p.name }}</h1>
+      {% if p.headline %}<p class="headline">{{ p.headline }}</p>{% endif %}
+      {% if p.location %}<p class="muted">{{ p.location }}</p>{% endif %}
+      <nav class="links">
+        {% if p.links.github %}<a href="{{ p.links.github }}">GitHub</a>{% endif %}
+        {% if p.links.linkedin %}<a href="{{ p.links.linkedin }}">LinkedIn</a>{% endif %}
+        {% if p.links.email %}<a href="mailto:{{ p.links.email }}">Email</a>{% endif %}
+      </nav>
+    </div>
+  </header>
+
+  {% if p.about %}
+  <section>
+    <h2>About</h2>
+    {% for para in p.about.strip().split("\n\n") %}<p>{{ para }}</p>{% endfor %}
+  </section>
+  {% endif %}
+
+  {% set li = p.linkedin or {} %}
+  {% if li.experience %}
+  <section>
+    <h2>Experience</h2>
+    <ol class="timeline">
+      {% for job in li.experience %}
+      <li>
+        <div class="row"><strong>{{ job.title }}</strong><span class="muted">{{ job.period }}</span></div>
+        <div class="muted">{{ job.company }}{% if job.location %} · {{ job.location }}{% endif %}</div>
+        {% if job.description %}<p>{{ job.description }}</p>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if li.education %}
+  <section>
+    <h2>Education</h2>
+    <ol class="timeline">
+      {% for e in li.education %}
+      <li>
+        <div class="row"><strong>{{ e.school }}</strong><span class="muted">{{ e.period }}</span></div>
+        {% if e.degree %}<div class="muted">{{ e.degree }}</div>{% endif %}
+      </li>
+      {% endfor %}
+    </ol>
+  </section>
+  {% endif %}
+
+  {% if li.certifications %}
+  <section>
+    <h2>Certifications</h2>
+    <ul class="plain">
+      {% for c in li.certifications %}
+      <li><strong>{{ c.name }}</strong> <span class="muted">{{ c.issuer }}{% if c.year %}, {{ c.year }}{% endif %}</span></li>
+      {% endfor %}
+    </ul>
+  </section>
+  {% endif %}
+
+  {% if li.skills or gh.languages %}
+  <section>
+    <h2>Skills</h2>
+    {% if gh.languages %}
+    <div class="langbar" role="img" aria-label="Languages across public GitHub repositories">
+      {% for l in gh.languages %}<span style="flex: {{ l.pct }}" class="lang-{{ loop.index }}" title="{{ l.name }} {{ l.pct }}%"></span>{% endfor %}
+    </div>
+    <ul class="legend">
+      {% for l in gh.languages %}<li><i class="lang-{{ loop.index }}"></i>{{ l.name }} <span class="muted">{{ l.pct }}%</span></li>{% endfor %}
+    </ul>
+    {% endif %}
+    {% if li.skills %}
+    <ul class="tags">{% for s in li.skills %}<li>{{ s }}</li>{% endfor %}</ul>
+    {% endif %}
+  </section>
+  {% endif %}
+
+  <section>
+    <h2>Open source <span class="muted small">{{ gh.repo_count }} repositories{% if gh.stars %} · ★ {{ gh.stars }}{% endif %}</span></h2>
+    <ul class="repos">
+      {% for r in gh.repos %}
+      <li>
+        <a href="{{ r.html_url }}">
+          <strong>{{ r.name }}</strong>
+          {% if r.description %}<p>{{ r.description }}</p>{% endif %}
+          <div class="meta muted">
+            {% if r.languages %}<span>{{ r.languages | join(" · ") }}</span>{% endif %}
+            {% if r.stargazers_count %}<span>★ {{ r.stargazers_count }}</span>{% endif %}
+            <span>updated {{ r.pushed_at | date }}</span>
+          </div>
+        </a>
+      </li>
+      {% endfor %}
+    </ul>
+  </section>
+
+  <footer class="muted small">
+    Updated {{ built }} from <a href="{{ gh.profile.html_url }}">GitHub</a>{% if p.links.linkedin %} and <a href="{{ p.links.linkedin }}">LinkedIn</a>{% endif %}
+    · <a href="https://andpushkin.com">andpushkin.com</a>
+  </footer>
+</main>
+</body>
+</html>
