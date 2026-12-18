@@ -36,6 +36,19 @@ andpushkin.com {
 		reverse_proxy me:80
 	}
 
+	# timecostmore (containers from the timecostmore repo's deploy/andpushkin, joined to this compose network).
+	# No timeouts to add: the live message stream and a QR-scan wait (up to ~2.5 min) are long requests,
+	# and Caddy proxies them as they are.
+	@timecostmore host timecostmore.andpushkin.com
+	handle @timecostmore {
+		reverse_proxy timecostmore-web:80
+	}
+
+	@timecostmorebackend host timecostmorebackend.andpushkin.com
+	handle @timecostmorebackend {
+		reverse_proxy timecostmore-backend:8787
+	}
+
 	# Unknown subdomain: send to the list of sites.
 	handle {
 		redir https://andpushkin.com

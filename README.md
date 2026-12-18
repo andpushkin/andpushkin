@@ -6,6 +6,12 @@ Docker-based websites on `andpushkin.com`, deployed by GitHub Actions.
 |---|---|---|
 | https://andpushkin.com | `sites/home` | List of my websites (static, nginx) |
 | https://me.andpushkin.com | `sites/me` | Profile page built from GitHub API data + LinkedIn data in `profile.yaml` |
+| https://timecostmore.andpushkin.com | timecostmore repo, `deploy/andpushkin` | Sieve web app (Flutter web, nginx) |
+| https://timecostmorebackend.andpushkin.com | timecostmore repo, `deploy/andpushkin` | Sieve backend (Rust API) with its Matrix hub and WhatsApp bridge |
+
+The timecostmore containers are deployed by that repo's CI into `~/timecostmore` on the server (its own compose
+project). They join this project's network `andpushkin_default`, where Caddy reaches them as `timecostmore-web`
+and `timecostmore-backend`; only the two routes in `caddy/Caddyfile` live here.
 
 Caddy (`caddy/Caddyfile`) sits in front of every site. DNS is on Cloudflare:
 `andpushkin.com` and `*.andpushkin.com` are **proxied** A records to the server
