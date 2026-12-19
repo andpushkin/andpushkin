@@ -3,8 +3,8 @@ name: andpushkin
 services:
   # Reverse proxy + automatic HTTPS for every site. Certificates: Let's Encrypt
   # via Cloudflare DNS challenge, renewed automatically by Caddy.
-  # The image is built by CI (too slow to compile on the server) and loaded
-  # there with `docker load`; `build` is for local use.
+  # All images are built by GitHub Actions and loaded on the server with
+  # `docker load` (deploy runs `up --no-build`); `build` is for local use.
   caddy:
     image: andpushkin-caddy:latest
     build: ./caddy
@@ -12,6 +12,11 @@ services:
     environment:
       # from .env next to this file (written by the deploy workflow)
       CLOUDFLARE_API_TOKEN: ${CLOUDFLARE_API_TOKEN:?set CLOUDFLARE_API_TOKEN in .env}
+      # Low memory: soft heap limit (the Go GC works harder before passing it) and
+      # collect at 50% heap growth instead of 100%.
+      GOMEMLIMIT: 64MiB
+      GOGC: "50"
+    mem_limit: 128m
     ports:
       - "80:80"
       - "443:443"
@@ -26,16 +31,17 @@ services:
 
   # andpushkin.com — list of my websites
   home:
+    image: andpushkin-home:latest
     build: ./sites/home
     restart: unless-stopped
+    mem_limit: 32m
 
   # me.andpushkin.com — profile built from GitHub + LinkedIn data
   me:
-    build:
-      context: ./sites/me
-      args:
-        CACHE_BUST: ${CACHE_BUST:-0}   # set per deploy so GitHub data is re-fetched
+    image: andpushkin-me:latest
+    build: ./sites/me
     restart: unless-stopped
+    mem_limit: 32m
 
 volumes:
   caddy_data:

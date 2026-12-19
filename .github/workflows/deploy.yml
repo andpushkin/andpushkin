@@ -1,19 +1,27 @@
-name: Deploy
+name: Build and deploy
+
+# All images are built here on GitHub; the server only receives and runs them.
 
 on:
   push:
     branches: [main]
   pull_request:
   schedule:
-    - cron: "0 4 * * *"   # daily: refresh GitHub data on me.andpushkin.com
+    - cron: "0 4 * * *"   # daily: refresh GitHub data on me.andpushkin.com, check certificates
   workflow_dispatch:
+
+permissions:
+  contents: read
 
 concurrency:
   group: deploy-${{ github.ref }}
   cancel-in-progress: false
 
+env:
+  IMAGES: caddy home me   # built as andpushkin-<name>:latest
+
 jobs:
-  check:
+  build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -21,20 +29,65 @@ jobs:
       - name: Validate compose file
         run: CLOUDFLARE_API_TOKEN=dummy docker compose config --quiet
 
-      - name: Build Caddy and validate Caddyfile
-        run: |
-          docker build -t caddy-cf caddy
-          docker run --rm -e CLOUDFLARE_API_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx -v "$PWD/caddy/Caddyfile:/etc/caddy/Caddyfile:ro" caddy-cf caddy validate --config /etc/caddy/Caddyfile
+      - uses: docker/setup-buildx-action@v3
 
-      - name: Render me site
-        env:
-          GITHUB_TOKEN: ${{ github.token }}
+      # Caddy with the Cloudflare DNS module. The Go compile is slow, so its layers
+      # are cached between runs (type=gha).
+      - name: Build caddy
+        uses: docker/build-push-action@v6
+        with:
+          context: caddy
+          tags: andpushkin-caddy:latest
+          load: true
+          cache-from: type=gha,scope=caddy
+          cache-to: type=gha,scope=caddy,mode=max
+
+      - name: Validate Caddyfile
         run: |
-          pip install --quiet jinja2 pyyaml
-          python sites/me/build.py /tmp/me-dist
+          docker run --rm -e CLOUDFLARE_API_TOKEN=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx \
+            -v "$PWD/caddy:/etc/caddy:ro" andpushkin-caddy:latest \
+            caddy validate --config /etc/caddy/Caddyfile
+
+      - name: Build home
+        uses: docker/build-push-action@v6
+        with:
+          context: sites/home
+          tags: andpushkin-home:latest
+          load: true
+          cache-from: type=gha,scope=home
+          cache-to: type=gha,scope=home,mode=max
+
+      # Fetches GitHub data at build time; CACHE_BUST makes it re-fetch every run.
+      - name: Build me
+        uses: docker/build-push-action@v6
+        with:
+          context: sites/me
+          tags: andpushkin-me:latest
+          load: true
+          build-args: CACHE_BUST=${{ github.run_id }}
+          secrets: github_token=${{ github.token }}
+          cache-from: type=gha,scope=me
+          cache-to: type=gha,scope=me,mode=max
+
+      - name: Export images
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        run: |
+          mkdir -p images
+          for i in $IMAGES; do
+            docker save "andpushkin-$i:latest" | gzip > "images/$i.tar.gz"
+            docker image inspect -f '{{.Id}}' "andpushkin-$i:latest" > "images/$i.id"
+          done
+          ls -lh images
+
+      - uses: actions/upload-artifact@v4
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          name: images
+          path: images
+          retention-days: 1
 
   deploy:
-    needs: check
+    needs: build
     if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
     runs-on: ubuntu-latest
     env:
@@ -43,6 +96,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - uses: actions/download-artifact@v4
+        with:
+          name: images
+          path: ${{ runner.temp }}/images
+
       - name: Configure SSH
         run: |
           install -m 700 -d ~/.ssh
@@ -50,7 +108,7 @@ jobs:
           chmod 600 ~/.ssh/id_ed25519
           echo "${{ secrets.SSH_KNOWN_HOSTS }}" > ~/.ssh/known_hosts
 
-      - name: Upload files
+      - name: Sync config files
         run: rsync -az --delete --exclude .git --exclude .env --exclude 'sites/me/dist' ./ "$USER@$HOST:andpushkin/"
 
       - name: Write secrets to server .env
@@ -60,30 +118,30 @@ jobs:
           printf 'CLOUDFLARE_API_TOKEN=%s\n' "$CLOUDFLARE_API_TOKEN" \
             | ssh "$USER@$HOST" "sh -c 'umask 077 && cat > andpushkin/.env'"
 
-      # Caddy with the Cloudflare module is compiled here, not on the small server.
-      # Tagged by the hash of caddy/Dockerfile, so it is only rebuilt when that changes.
-      - name: Ship Caddy image
+      # Upload only images whose ID differs from what the server already has.
+      - name: Sync images
         run: |
-          TAG=$(sha256sum caddy/Dockerfile | cut -c1-12)
-          if ssh "$USER@$HOST" "docker image inspect andpushkin-caddy:$TAG" >/dev/null 2>&1; then
-            echo "andpushkin-caddy:$TAG already on server"
-          else
-            docker build -t "andpushkin-caddy:$TAG" caddy
-            docker save "andpushkin-caddy:$TAG" | gzip | ssh "$USER@$HOST" "sh -c 'gunzip | docker load'"
-          fi
-          ssh "$USER@$HOST" "docker tag andpushkin-caddy:$TAG andpushkin-caddy:latest"
+          for i in $IMAGES; do
+            want=$(cat "$RUNNER_TEMP/images/$i.id")
+            have=$(ssh "$USER@$HOST" "docker image inspect -f '{{.Id}}' andpushkin-$i:latest" 2>/dev/null || true)
+            if [ "$want" = "$have" ]; then
+              echo "$i: unchanged"
+            else
+              echo "$i: uploading $(du -h "$RUNNER_TEMP/images/$i.tar.gz" | cut -f1)"
+              ssh "$USER@$HOST" "sh -c 'gunzip | docker load'" < "$RUNNER_TEMP/images/$i.tar.gz"
+            fi
+          done
 
-      - name: Build and restart containers
+      - name: Restart containers
         run: |
-          ssh "$USER@$HOST" "sh -c 'cd andpushkin && CACHE_BUST=${{ github.run_id }} docker compose build home me && docker compose up -d --no-build --remove-orphans && sleep 3 && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile && docker image prune -f'"
+          ssh "$USER@$HOST" "sh -c 'cd andpushkin && docker compose up -d --no-build --remove-orphans && sleep 3 && docker compose exec -T caddy caddy reload --config /etc/caddy/Caddyfile && docker image prune -f'"
 
       - name: Certificate status
         run: |
-          sleep 60   # first issuance waits for DNS propagation
+          sleep 10
           ssh "$USER@$HOST" 'sh -s' < scripts/cert-status.sh
 
       - name: Smoke test
         run: |
-          sleep 5
           curl -fsS --connect-timeout 10 --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://andpushkin.com
           curl -fsS --connect-timeout 10 --retry 5 --retry-delay 5 --retry-all-errors -o /dev/null https://me.andpushkin.com

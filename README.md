@@ -36,16 +36,29 @@ for SSH, since the proxy only carries HTTP(S).
 - New token: update the secret (`gh secret set CLOUDFLARE_API_TOKEN`) and rerun the
   Deploy workflow.
 
-## Deploy
+## Build and deploy
 
-Every push to `main` (and once a day at 04:00 UTC, to refresh the GitHub data) runs
-`.github/workflows/deploy.yml`:
+Everything is built on GitHub; the server only receives images and runs them.
+`.github/workflows/deploy.yml` runs on every push and pull request, on every push to
+`main` deploys, and once a day at 04:00 UTC rebuilds `me` (fresh GitHub data) and checks
+certificates:
 
-1. **check**: validates the compose file and the Caddyfile, and renders the `me` site.
-2. **deploy**: rsyncs the repo to `~/andpushkin` on the server, writes `.env`, ships
-   the Caddy image (compiled on the runner, since the 1 GB server is too slow for it;
-   only when `caddy/Dockerfile` changes), builds the site images on the server, runs
-   `docker compose up -d`, reloads Caddy, prints certificate status, and curls both sites.
+1. **build** (GitHub runner): validates the compose file and Caddyfile, and builds the
+   `andpushkin-caddy`, `andpushkin-home` and `andpushkin-me` images with Docker layer
+   caching. On `main` it exports them as a workflow artifact.
+2. **deploy** (`main` only): rsyncs the config files to `~/andpushkin`, writes `.env`,
+   uploads only the images whose ID differs from the server's (`docker save | ssh docker
+   load`), runs `docker compose up -d --no-build`, reloads Caddy, checks certificates
+   (fails if any expires within 20 days, so GitHub emails you), and curls both sites.
+
+Build settings:
+
+- Caddy is compiled for **x86-64-v3** (`GOAMD64=v3`: AVX2, BMI2, FMA; the server's
+  AMD EPYC 7551 supports it), stripped (`-ldflags '-s -w'`, `-trimpath`), without unused
+  storage backends. Go has no LTO switch; its linker already drops unused code across
+  the whole program.
+- Memory: Caddy runs with `GOMEMLIMIT=64MiB` and `GOGC=50` under a 128 MB container
+  limit; the nginx sites run one worker each under a 32 MB limit.
 
 Repository secrets used by the workflow:
 
@@ -57,7 +70,7 @@ Repository secrets used by the workflow:
 | `SSH_KNOWN_HOSTS` | `ssh-keyscan -t ed25519 ssh.andpushkin.com` output |
 | `CLOUDFLARE_API_TOKEN` | Cloudflare API token for the DNS challenge (see above) |
 
-To run a deploy by hand: Actions → Deploy → Run workflow.
+To run a deploy by hand: Actions → Build and deploy → Run workflow.
 
 ## Server (one time)
 
@@ -83,3 +96,7 @@ for HTTP/3) from `0.0.0.0/0` to the instance's VCN security list.
   pip install jinja2 pyyaml
   python sites/me/build.py /tmp/me && xdg-open /tmp/me/index.html
   ```
+
+## License
+
+[GNU Affero General Public License v3.0](LICENSE) (AGPL-3.0).
