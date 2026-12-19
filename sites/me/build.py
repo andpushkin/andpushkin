@@ -18,6 +18,16 @@ from jinja2 import Environment, FileSystemLoader, select_autoescape
 
 HERE = Path(__file__).resolve().parent
 API = "https://api.github.com"
+SITE = "https://me.andpushkin.com/"
+
+SITEMAP = """<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">
+  <url>
+    <loc>{loc}</loc>
+    <lastmod>{lastmod}</lastmod>
+  </url>
+</urlset>
+"""
 
 
 def gh(path):
@@ -59,6 +69,8 @@ def fetch_github(cfg):
         "languages": languages,
         "stars": sum(r["stargazers_count"] for r in repos),
         "repo_count": len(repos),
+        # Last time the page's content could have changed: newest push or profile edit.
+        "updated": max([profile["updated_at"]] + [r["pushed_at"] for r in repos])[:10],
     }
 
 
@@ -80,6 +92,7 @@ def main():
         shutil.rmtree(out)
     shutil.copytree(HERE / "static", out)
     (out / "index.html").write_text(html)
+    (out / "sitemap.xml").write_text(SITEMAP.format(loc=SITE, lastmod=github["updated"]))
     print(f"built {out}/index.html with {len(github['repos'])} repos")
 
 
